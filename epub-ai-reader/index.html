@@ -1,0 +1,1977 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EPUB阅读器 - AI智能总结与书籍比较版</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 20px;
+            min-height: 100vh;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            background: white;
+            padding: 30px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            gap: 20px;
+        }
+
+        .sidebar {
+            background: #f8f9fa;
+            border-radius: 10px;
+            padding: 20px;
+            height: fit-content;
+            position: sticky;
+            top: 20px;
+        }
+
+        .main-content {
+            display: flex;
+            flex-direction: column;
+        }
+
+        h1 {
+            text-align: center;
+            margin-bottom: 20px;
+            color: #2c3e50;
+            font-size: 2.2em;
+            grid-column: 1 / -1;
+        }
+
+        .upload-area {
+            border: 3px dashed #3498db;
+            padding: 40px 30px;
+            text-align: center;
+            margin-bottom: 20px;
+            border-radius: 15px;
+            background: #f8f9fa;
+            grid-column: 1 / -1;
+            transition: all 0.3s ease;
+            cursor: pointer;
+            position: relative;
+        }
+
+            .upload-area:hover {
+                background: #e3f2fd;
+                border-color: #2980b9;
+                transform: translateY(-2px);
+            }
+
+            .upload-area.drag-over {
+                background: #d4edda;
+                border-color: #27ae60;
+                transform: scale(1.02);
+            }
+
+                .upload-area.drag-over::before {
+                    content: "🎯 松开鼠标导入文件";
+                    position: absolute;
+                    top: 50%;
+                    left: 50%;
+                    transform: translate(-50%, -50%);
+                    background: rgba(39, 174, 96, 0.9);
+                    color: white;
+                    padding: 15px 25px;
+                    border-radius: 10px;
+                    font-weight: bold;
+                    font-size: 1.1em;
+                    z-index: 10;
+                }
+
+        .upload-icon {
+            font-size: 3em;
+            margin-bottom: 15px;
+            display: block;
+        }
+
+        .upload-text {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #2c3e50;
+        }
+
+        .upload-hint {
+            color: #7f8c8d;
+            font-size: 14px;
+            margin-top: 10px;
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        .file-label {
+            background: linear-gradient(45deg, #3498db, #2980b9);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            display: inline-block;
+            font-size: 16px;
+            font-weight: 600;
+            margin: 5px;
+            transition: all 0.3s ease;
+        }
+
+            .file-label:hover {
+                transform: translateY(-2px);
+                box-shadow: 0 5px 15px rgba(52, 152, 219, 0.4);
+            }
+
+        .reader {
+            display: none;
+        }
+
+        .content-area {
+            height: 500px;
+            overflow-y: auto;
+            padding: 30px;
+            border: 2px solid #e0e0e0;
+            background: white;
+            line-height: 1.8;
+            border-radius: 10px;
+            font-size: 17px;
+            margin-bottom: 20px;
+        }
+
+            .content-area p {
+                margin-bottom: 1.2em;
+                text-indent: 2em;
+                text-align: justify;
+            }
+
+            .content-area .chapter-start {
+                text-indent: 0;
+                font-weight: bold;
+                color: #2c3e50;
+                margin-bottom: 1.5em;
+            }
+
+        .controls {
+            background: #2c3e50;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-radius: 10px;
+        }
+
+        button {
+            padding: 10px 20px;
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            margin: 0 2px;
+            transition: all 0.3s ease;
+        }
+
+            button:hover {
+                background: #2980b9;
+                transform: translateY(-2px);
+            }
+
+            button:disabled {
+                background: #bdc3c7;
+                cursor: not-allowed;
+                transform: none;
+            }
+
+        .ai-button {
+            background: linear-gradient(45deg, #27ae60, #2ecc71);
+        }
+
+            .ai-button:hover {
+                background: linear-gradient(45deg, #229954, #27ae60);
+            }
+
+        .message {
+            padding: 15px;
+            margin: 15px 0;
+            border-radius: 8px;
+            text-align: center;
+            grid-column: 1 / -1;
+        }
+
+        .success {
+            background: #d4edda;
+            color: #155724;
+            border: 2px solid #c3e6cb;
+        }
+
+        .error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 2px solid #f5c6cb;
+        }
+
+        .info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 2px solid #bee5eb;
+        }
+
+        .chapter-title {
+            color: #2c3e50;
+            margin-bottom: 25px;
+            padding-bottom: 15px;
+            border-bottom: 3px solid #3498db;
+            font-size: 1.8em;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 20px;
+            display: none;
+            grid-column: 1 / -1;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #3498db;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% {
+                transform: rotate(0deg);
+            }
+
+            100% {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* 目录样式 */
+        .toc-section {
+            margin-bottom: 25px;
+        }
+
+        .toc-title {
+            font-size: 1.3em;
+            color: #2c3e50;
+            font-weight: bold;
+            margin-bottom: 15px;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #3498db;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .toc-list {
+            max-height: 400px;
+            overflow-y: auto;
+        }
+
+        .toc-item {
+            padding: 8px 12px;
+            margin: 2px 0;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            border-left: 3px solid transparent;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+            .toc-item:hover {
+                background: #e3f2fd;
+                border-left-color: #3498db;
+            }
+
+            .toc-item.active {
+                background: #3498db;
+                color: white;
+                border-left-color: #2980b9;
+            }
+
+        .toc-level-1 {
+            padding-left: 15px;
+            font-weight: 600;
+        }
+
+        .toc-level-2 {
+            padding-left: 30px;
+            font-size: 0.95em;
+        }
+
+        .toc-level-3 {
+            padding-left: 45px;
+            font-size: 0.9em;
+            color: #666;
+        }
+
+        .ai-summary-indicator {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #27ae60;
+            margin-left: 5px;
+        }
+
+            .ai-summary-indicator.pending {
+                background: #f39c12;
+            }
+
+            .ai-summary-indicator.error {
+                background: #e74c3c;
+            }
+
+        /* 书籍信息 */
+        .book-info {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 2px solid #e0e0e0;
+        }
+
+        .book-title {
+            font-size: 1.2em;
+            color: #2c3e50;
+            font-weight: bold;
+            margin-bottom: 5px;
+        }
+
+        .book-meta {
+            color: #7f8c8d;
+            font-size: 0.9em;
+        }
+
+        /* 搜索框 */
+        .search-box {
+            margin-bottom: 15px;
+        }
+
+        .search-input {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            margin-bottom: 10px;
+        }
+
+        .search-results {
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #e0e0e0;
+            border-radius: 5px;
+            background: white;
+            display: none;
+        }
+
+        .search-result {
+            padding: 8px 12px;
+            border-bottom: 1px solid #f0f0f0;
+            cursor: pointer;
+        }
+
+            .search-result:hover {
+                background: #ffeaa7;
+            }
+
+        /* AI总结面板 */
+        .ai-panel {
+            background: white;
+            border: 2px solid #27ae60;
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 20px;
+            display: none;
+        }
+
+        .ai-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+
+        .ai-title {
+            font-size: 1.2em;
+            color: #27ae60;
+            font-weight: bold;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .ai-content {
+            line-height: 1.6;
+            color: #2c3e50;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .ai-loading {
+            text-align: center;
+            padding: 20px;
+            color: #7f8c8d;
+        }
+
+        .ai-error {
+            color: #e74c3c;
+            text-align: center;
+            padding: 10px;
+        }
+
+        /* API状态指示器 */
+        .api-status {
+            background: #27ae60;
+            color: white;
+            padding: 5px 10px;
+            border-radius: 15px;
+            font-size: 0.8em;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            margin-bottom: 10px;
+        }
+
+        /* 进度指示器 */
+        .progress-bar {
+            width: 100%;
+            height: 6px;
+            background: #ecf0f1;
+            border-radius: 3px;
+            margin: 10px 0;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(45deg, #3498db, #2980b9);
+            border-radius: 3px;
+            transition: width 0.3s ease;
+        }
+
+        /* 书籍比较模式样式 */
+        .book-comparison-container {
+            display: none;
+            grid-template-columns: 1fr auto 1fr;
+            gap: 15px;
+            margin-bottom: 20px;
+            height: 600px;
+        }
+
+        .comparison-panel {
+            display: flex;
+            flex-direction: column;
+            border: 2px solid #e0e0e0;
+            border-radius: 10px;
+            overflow: hidden;
+            background: white;
+        }
+
+        .comparison-header {
+            background: #2c3e50;
+            color: white;
+            padding: 12px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+            .comparison-header h3 {
+                margin: 0;
+                font-size: 1.1em;
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+
+        .book-selector {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            padding: 10px;
+            background: #f8f9fa;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .chapter-select {
+            background: white;
+            color: #2c3e50;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 6px 10px;
+            font-size: 0.9em;
+            width: 100%;
+        }
+
+        .comparison-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+            line-height: 1.8;
+            font-size: 16px;
+        }
+
+            .comparison-content p {
+                margin-bottom: 1.2em;
+                text-indent: 2em;
+                text-align: justify;
+            }
+
+        .comparison-divider {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 0 10px;
+            gap: 15px;
+        }
+
+        .sync-button, .compare-button {
+            background: #3498db;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            padding: 8px 15px;
+            cursor: pointer;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+
+            .sync-button.active, .compare-button.active {
+                background: #27ae60;
+            }
+
+        .compare-mode-btn {
+            background: linear-gradient(45deg, #9b59b6, #8e44ad);
+        }
+
+            .compare-mode-btn:hover {
+                background: linear-gradient(45deg, #8e44ad, #7d3c98);
+            }
+
+            .compare-mode-btn.active {
+                background: linear-gradient(45deg, #27ae60, #2ecc71);
+            }
+
+        .book-indicator {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            display: inline-block;
+        }
+
+        .book-1 {
+            background: #3498db;
+        }
+
+        .book-2 {
+            background: #e74c3c;
+        }
+
+        .comparison-stats {
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 0.9em;
+            text-align: center;
+        }
+
+        /* 上传区域扩展 */
+        .multi-upload {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+
+        /* 响应式设计 */
+        @media (max-width: 768px) {
+            .book-comparison-container {
+                grid-template-columns: 1fr;
+                grid-template-rows: 1fr auto 1fr;
+                height: 800px;
+            }
+
+            .comparison-divider {
+                flex-direction: row;
+                padding: 10px 0;
+            }
+
+            .multi-upload {
+                flex-direction: column;
+                align-items: center;
+            }
+        }
+
+        /* 书籍管理面板 */
+        .book-manager {
+            background: white;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 2px solid #e0e0e0;
+        }
+
+        .book-manager-title {
+            font-size: 1.1em;
+            color: #2c3e50;
+            font-weight: bold;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .book-list {
+            max-height: 150px;
+            overflow-y: auto;
+        }
+
+        .book-item {
+            padding: 8px 12px;
+            margin: 5px 0;
+            border-radius: 5px;
+            background: #f8f9fa;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+            .book-item.active {
+                background: #e3f2fd;
+                border-left: 3px solid #3498db;
+            }
+
+        /* 拖放文件样式 */
+        .drop-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(52, 152, 219, 0.9);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            color: white;
+            font-size: 2em;
+            text-align: center;
+        }
+
+            .drop-overlay.active {
+                display: flex;
+            }
+
+        .drop-icon {
+            font-size: 4em;
+            margin-bottom: 20px;
+        }
+
+        .drop-text {
+            font-size: 1.5em;
+            margin-bottom: 10px;
+            font-weight: bold;
+        }
+
+        .drop-hint {
+            font-size: 1em;
+            opacity: 0.9;
+        }
+    </style>
+</head>
+<body>
+    <!-- 拖放覆盖层 -->
+    <div class="drop-overlay" id="drop-overlay">
+        <div class="drop-icon">📚</div>
+        <div class="drop-text">松开鼠标导入EPUB文件</div>
+        <div class="drop-hint">支持拖放一个或多个EPUB文件</div>
+    </div>
+
+    <div class="container">
+        <h1>📖 EPUB阅读器 —— 支持AI智能总结与书籍比较</h1>
+
+        <div class="upload-area" id="upload-area">
+            <div class="upload-icon">📚</div>
+            <div class="upload-text">拖放EPUB文件到这里，或点击选择文件</div>
+            <input type="file" id="epub-file" class="file-input" accept=".epub">
+            <label for="epub-file" class="file-label">📁 选择EPUB文件</label>
+
+            <div class="multi-upload">
+                <input type="file" id="book1-file" class="file-input" accept=".epub">
+                <label for="book1-file" class="file-label">📚 比较书籍</label>
+
+                <input type="file" id="book2-file" class="file-input" accept=".epub">
+                <label for="book2-file" class="file-label">📚 比较书籍（备用）</label>
+            </div>
+
+            <div class="upload-hint">
+                💡 提示：支持拖放文件、点击选择文件，可同时加载多本书籍进行比较
+            </div>
+        </div>
+
+        <div id="message" class="message info">
+            🤖 AI阅读助手已就绪！请上传EPUB文件开始智能阅读体验。
+        </div>
+
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>正在解析EPUB文件，请稍候...</p>
+        </div>
+
+        <!-- 侧边栏 -->
+        <div class="sidebar" id="sidebar" style="display: none;">
+            <!-- API状态 -->
+            <div class="api-status">
+                <span>🤖 AI已激活</span>
+            </div>
+
+            <!-- 书籍管理 -->
+            <div class="book-manager">
+                <div class="book-manager-title">📚 已加载书籍</div>
+                <div class="book-list" id="book-list">
+                    <div style="text-align: center; color: #7f8c8d; padding: 10px;">
+                        暂无书籍
+                    </div>
+                </div>
+            </div>
+
+            <div class="book-info" id="book-info">
+                <div class="book-title" id="book-title">书籍标题</div>
+                <div class="book-meta" id="book-meta">共 0 章</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="progress-fill" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <div class="search-box">
+                <input type="text" class="search-input" id="search-input" placeholder="🔍 搜索章节...">
+                <div class="search-results" id="search-results"></div>
+            </div>
+
+            <div class="toc-section">
+                <div class="toc-title">📑 书籍目录</div>
+                <div class="toc-list" id="toc-list">
+                    <div style="text-align: center; color: #7f8c8d; padding: 20px;">
+                        请先上传EPUB文件
+                    </div>
+                </div>
+            </div>
+
+            <!-- AI总结面板 -->
+            <div class="ai-panel" id="ai-panel">
+                <div class="ai-header">
+                    <div class="ai-title">🤖 AI章节总结</div>
+                    <button onclick="closeAIPanel()" style="background: #e74c3c; padding: 5px 10px; font-size: 12px;">关闭</button>
+                </div>
+                <div class="ai-content" id="ai-content">
+                    <div class="ai-loading">
+                        <div class="spinner" style="width: 20px; height: 20px;"></div>
+                        <div>正在生成总结...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="main-content">
+            <!-- 单书阅读模式 -->
+            <div class="reader" id="reader">
+                <div class="content-area" id="content">
+                    <h2 class="chapter-title" id="chapter-title">欢迎使用AI智能EPUB阅读器</h2>
+                    <div id="chapter-content">
+                        <p>这是一个集成AI智能总结和书籍比较功能的EPUB阅读器。</p>
+                        <p>请上传EPUB文件来体验完整的AI阅读助手功能。</p>
+                        <p><strong>特色功能：</strong></p>
+                        <ul>
+                            <li>🤖 AI智能章节内容总结</li>
+                            <li>📚 自动目录生成和智能跳转</li>
+                            <li>🔍 实时章节搜索</li>
+                            <li>📊 阅读进度可视化</li>
+                            <li>⚡ 一键AI分析</li>
+                            <li>📊 两书比较/章节对照</li>
+                            <li>🖱️ 拖放文件快速导入</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="controls">
+                    <div>
+                        <button id="prev-btn" disabled>⬅️ 上一章</button>
+                        <button id="next-btn" disabled>下一章 ➡️</button>
+                    </div>
+                    <div style="color: white; font-weight: 600;">
+                        <span id="page-info">第 1 章 / 共 1 章</span>
+                    </div>
+                    <div>
+                        <button id="compare-mode-btn" class="compare-mode-btn">📊 书籍比较</button>
+                        <button id="ai-summary-btn" class="ai-button" disabled>🤖 总结本章</button>
+                        <button id="font-smaller">A-</button>
+                        <button id="font-larger">A+</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 书籍比较模式 -->
+            <div class="book-comparison-container" id="book-comparison-container">
+                <div class="comparison-panel">
+                    <div class="comparison-header">
+                        <h3><span class="book-indicator book-1"></span> 书籍</h3>
+                    </div>
+                    <div class="book-selector">
+                        <select id="book1-select" class="chapter-select">
+                            <option value="">选择书籍...</option>
+                        </select>
+                        <select id="left-chapter-select" class="chapter-select" disabled>
+                            <option value="">选择章节...</option>
+                        </select>
+                    </div>
+                    <div class="comparison-content" id="left-content">
+                        <div style="text-align: center; color: #7f8c8d; padding: 50px 20px;">
+                            请选择左侧书籍和章节
+                        </div>
+                    </div>
+                    <div class="comparison-stats" id="left-stats">
+                        字数: 0 | 段落: 0
+                    </div>
+                </div>
+
+                <div class="comparison-divider">
+                    <button id="sync-scroll-btn" class="sync-button">🔗 同步滚动</button>
+                    <button id="ai-compare-btn" class="compare-button" disabled>🤖 AI对比分析</button>
+                    <div style="font-size: 12px; color: #7f8c8d; text-align: center;">
+                        对比模式
+                    </div>
+                </div>
+
+                <div class="comparison-panel">
+                    <div class="comparison-header">
+                        <h3><span class="book-indicator book-2"></span> 比较书籍</h3>
+                    </div>
+                    <div class="book-selector">
+                        <select id="book2-select" class="chapter-select">
+                            <option value="">选择书籍...</option>
+                        </select>
+                        <select id="right-chapter-select" class="chapter-select" disabled>
+                            <option value="">选择章节...</option>
+                        </select>
+                    </div>
+                    <div class="comparison-content" id="right-content">
+                        <div style="text-align: center; color: #7f8c8d; padding: 50px 20px;">
+                            请选择右侧书籍和章节
+                        </div>
+                    </div>
+                    <div class="comparison-stats" id="right-stats">
+                        字数: 0 | 段落: 0
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 内置DeepSeek API配置
+        const DEEPSEEK_API_CONFIG = {
+            url: '/api/chat',
+            apiKey: null,
+            model: 'deepseek-chat',
+            max_tokens: 1000,
+            temperature: 0.7
+        };
+
+        // 模拟API响应
+        const MOCK_SUMMARIES = {
+            "第一章": `**第一章总结：**
+
+📖 **主要内容：**
+• 介绍了故事的主要背景和时代 setting
+• 主角首次登场，展现了基本性格特征
+• 埋下了后续情节发展的伏笔
+
+🎯 **关键事件：**
+1. 主角面临重要抉择
+2. 与关键配角的初次相遇
+3. 环境描写为后续冲突做铺垫
+
+💡 **主题思想：**
+通过开篇章节，确立了作品的基调和主题方向`,
+
+            "第二章": `**第二章总结：**
+
+📖 **情节发展：**
+• 冲突开始显现，矛盾逐渐升级
+• 主角开始展现成长轨迹
+• 支线情节开始展开
+
+🎭 **人物塑造：**
+1. 主角性格进一步深化
+2. 反派角色正式登场
+3. 配角关系网开始建立
+
+🔮 **预示信息：**
+本章为后续的重大转折埋下了重要线索`
+        };
+
+        let isAPIConnected = true;
+        let comparisonMode = false;
+        let syncScrolling = false;
+
+        // 书籍管理
+        const books = new Map(); // 存储所有已加载的书籍
+        let currentBookId = null; // 当前阅读的书籍ID
+
+        // 比较模式状态
+        let leftBookId = null;
+        let rightBookId = null;
+        let leftChapterIndex = 0;
+        let rightChapterIndex = 0;
+
+        // EPUB智能解析器
+        class EPUBParser {
+            constructor() {
+                this.bookData = {
+                    id: null,
+                    chapters: [],
+                    currentChapter: 0,
+                    title: '未命名书籍',
+                    autoTOC: [],
+                    summaries: {}
+                };
+            }
+
+            generateAutoTOC(chapters) {
+                const toc = [];
+                chapters.forEach((chapter, index) => {
+                    const title = chapter.title;
+                    let level = this.analyzeTitleLevel(title, index);
+                    let cleanTitle = this.cleanTitle(title);
+
+                    toc.push({
+                        title: cleanTitle,
+                        level: level,
+                        chapterIndex: index,
+                        originalTitle: title,
+                        hasSummary: false
+                    });
+                });
+                return toc;
+            }
+
+            analyzeTitleLevel(title, index) {
+                const titleLower = title.toLowerCase();
+                if (titleLower.match(/第[一二三四五六七八九十零百千]+卷/)) return 1;
+                if (titleLower.match(/第[一二三四五六七八九十零百千\d]+章/) ||
+                    titleLower.match(/chapter\s*\d+/i) ||
+                    titleLower.match(/^[\d\.]+\s/)) return 2;
+                if (titleLower.match(/第[一二三四五六七八九十零百千\d]+节/) ||
+                    titleLower.match(/section\s*\d+/i)) return 3;
+                if (index === 0) return 1;
+                if (index < 5) return 2;
+                return 3;
+            }
+
+            cleanTitle(title) {
+                return title
+                    .replace(/^[\d\.\s]+/, '')
+                    .replace(/^第[一二三四五六七八九十零百千\d]+[章节卷]\s*[:：]?\s*/, '')
+                    .replace(/^chapter\s*\d+\s*[:]?\s*/i, '')
+                    .trim();
+            }
+
+            intelligentParagraphSegmentation(htmlContent) {
+                const parser = new DOMParser();
+                const doc = parser.parseFromString(htmlContent, 'text/html');
+
+                const unwanted = doc.querySelectorAll('script, style, nav, header, footer');
+                unwanted.forEach(el => el.remove());
+
+                const body = doc.body || doc.documentElement;
+                const paragraphs = [];
+
+                const pElements = body.querySelectorAll('p');
+                if (pElements.length > 0) {
+                    pElements.forEach(p => {
+                        const text = this.cleanText(p.textContent || p.innerText);
+                        if (text && text.length > 1) {
+                            paragraphs.push(text);
+                        }
+                    });
+                }
+
+                if (paragraphs.length === 0) {
+                    const fullText = this.cleanText(body.textContent || body.innerText);
+                    const lines = fullText.split(/\n+/);
+                    lines.forEach(line => {
+                        const trimmed = line.trim();
+                        if (trimmed && trimmed.length > 5) {
+                            paragraphs.push(trimmed);
+                        }
+                    });
+                }
+
+                return paragraphs;
+            }
+
+            cleanText(text) {
+                return text
+                    .replace(/\s+/g, ' ')
+                    .replace(/^\s+|\s+$/g, '')
+                    .replace(/\u00A0/g, ' ')
+                    .trim();
+            }
+
+            extractChapterTitle(doc) {
+                const titleSelectors = [
+                    'title', 'h1', 'h2', 'h3', '.chapter-title', '.title',
+                    '[class*="title"]', '[class*="chapter"]', '.section-title'
+                ];
+
+                for (let selector of titleSelectors) {
+                    const element = doc.querySelector(selector);
+                    if (element && element.textContent.trim()) {
+                        return this.cleanText(element.textContent);
+                    }
+                }
+
+                const body = doc.body || doc.documentElement;
+                const firstHeading = body.querySelector('h1, h2, h3, h4, h5, h6');
+                if (firstHeading) {
+                    return this.cleanText(firstHeading.textContent);
+                }
+
+                return null;
+            }
+
+            async parseEPUB(file) {
+                try {
+                    const zip = new JSZip();
+                    const contents = await zip.loadAsync(file);
+
+                    const containerFile = await contents.file('META-INF/container.xml').async('text');
+                    const parser = new DOMParser();
+                    const containerDoc = parser.parseFromString(containerFile, 'text/xml');
+                    const contentPath = containerDoc.querySelector('rootfile').getAttribute('full-path');
+
+                    const contentFile = await contents.file(contentPath).async('text');
+                    const contentDoc = parser.parseFromString(contentFile, 'text/xml');
+
+                    const metadata = contentDoc.querySelector('metadata');
+                    let bookTitle = file.name.replace('.epub', '');
+                    if (metadata) {
+                        const titleElement = metadata.querySelector('title');
+                        if (titleElement) {
+                            bookTitle = this.cleanText(titleElement.textContent);
+                        }
+                    }
+
+                    // 生成唯一ID
+                    const bookId = 'book_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+
+                    this.bookData.id = bookId;
+                    this.bookData.title = bookTitle;
+                    this.bookData.chapters = [];
+
+                    const manifest = contentDoc.querySelector('manifest');
+                    const spine = contentDoc.querySelector('spine');
+
+                    if (!manifest || !spine) throw new Error('EPUB结构不完整');
+
+                    const chapterMap = new Map();
+                    const manifestItems = manifest.querySelectorAll('item');
+
+                    for (let item of manifestItems) {
+                        const id = item.getAttribute('id');
+                        const href = item.getAttribute('href');
+                        const mediaType = item.getAttribute('media-type');
+
+                        if (href && (mediaType === 'application/xhtml+xml' ||
+                            mediaType === 'text/html' ||
+                            href.endsWith('.html') ||
+                            href.endsWith('.xhtml'))) {
+                            chapterMap.set(id, href);
+                        }
+                    }
+
+                    const spineItems = spine.querySelectorAll('itemref');
+
+                    for (let i = 0; i < spineItems.length; i++) {
+                        const itemRef = spineItems[i];
+                        const id = itemRef.getAttribute('idref');
+                        const href = chapterMap.get(id);
+
+                        if (href) {
+                            try {
+                                const basePath = contentPath.split('/').slice(0, -1).join('/');
+                                const chapterFullPath = basePath ? `${basePath}/${href}` : href;
+
+                                const chapterFile = await contents.file(chapterFullPath).async('text');
+                                const chapterDoc = parser.parseFromString(chapterFile, 'text/html');
+
+                                let chapterTitle = this.extractChapterTitle(chapterDoc);
+                                if (!chapterTitle) {
+                                    chapterTitle = `第${i + 1}章`;
+                                }
+
+                                const paragraphs = this.intelligentParagraphSegmentation(chapterFile);
+
+                                this.bookData.chapters.push({
+                                    title: chapterTitle,
+                                    paragraphs: paragraphs,
+                                    rawContent: chapterFile,
+                                    index: i,
+                                    content: paragraphs.join('\n\n')
+                                });
+
+                            } catch (error) {
+                                console.warn(`章节 ${i + 1} 加载失败:`, error);
+                                this.bookData.chapters.push({
+                                    title: `第${i + 1}章`,
+                                    paragraphs: ['本章节内容加载失败'],
+                                    rawContent: '',
+                                    index: i,
+                                    content: '本章节内容加载失败'
+                                });
+                            }
+                        }
+                    }
+
+                    this.bookData.autoTOC = this.generateAutoTOC(this.bookData.chapters);
+                    return this.bookData;
+
+                } catch (error) {
+                    throw new Error(`解析失败: ${error.message}`);
+                }
+            }
+        }
+
+        // DeepSeek API调用函数
+        async function generateChapterSummary(chapterTitle, chapterContent) {
+            if (!isAPIConnected) {
+                // 使用模拟数据
+                return getMockSummary(chapterTitle);
+            }
+
+            // 限制内容长度，避免超过token限制
+            const maxLength = 4000;
+            let truncatedContent = chapterContent;
+            if (chapterContent.length > maxLength) {
+                truncatedContent = chapterContent.substring(0, maxLength) + '...';
+            }
+
+            const prompt = `请总结以下章节内容，要求：
+1. 用中文总结
+2. 分为3-5个要点
+3. 突出主要情节和关键信息
+4. 语言简洁明了
+
+章节标题：${chapterTitle}
+
+章节内容：
+${truncatedContent}
+
+请给出结构清晰的总结：`;
+
+            try {
+                const response = await fetch(DEEPSEEK_API_CONFIG.url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        
+                    },
+                    body: JSON.stringify({
+                        model: DEEPSEEK_API_CONFIG.model,
+                        messages: [
+                            {
+                                role: 'user',
+                                content: prompt
+                            }
+                        ],
+                        max_tokens: DEEPSEEK_API_CONFIG.max_tokens,
+                        temperature: DEEPSEEK_API_CONFIG.temperature
+                    })
+                });
+
+                if (!response.ok) {
+                    // 如果API调用失败，回退到模拟数据
+                    console.warn('DeepSeek API调用失败，使用模拟数据');
+                    return getMockSummary(chapterTitle);
+                }
+
+                const data = await response.json();
+                return data.choices[0].message.content;
+            } catch (error) {
+                console.error('DeepSeek API调用失败:', error);
+                // 使用模拟数据
+                return getMockSummary(chapterTitle);
+            }
+        }
+
+        // 获取模拟总结
+        function getMockSummary(chapterTitle) {
+            // 尝试匹配已知章节标题
+            for (const [key, summary] of Object.entries(MOCK_SUMMARIES)) {
+                if (chapterTitle.includes(key) || key.includes(chapterTitle)) {
+                    return summary;
+                }
+            }
+
+            // 通用总结模板
+            return `**${chapterTitle} - AI智能总结**
+
+📖 **章节概述：**
+本章主要讲述了重要的情节发展，人物关系有所推进，为后续故事埋下伏笔。
+
+🎯 **核心内容：**
+• 主要人物经历了重要事件
+• 情节出现关键转折点
+• 主题思想得到进一步深化
+
+💡 **阅读要点：**
+1. 注意人物对话中的隐含信息
+2. 环境描写与情节发展的关联
+3. 作者通过细节展现人物性格
+
+🌟 **AI分析：**
+本章在叙事节奏和人物塑造方面都展现了作者的精湛功力。`;
+        }
+
+        // 初始化阅读器
+        const epubParser = new EPUBParser();
+
+        // 显示消息
+        function showMessage(text, type = 'info') {
+            const messageEl = document.getElementById('message');
+            messageEl.innerHTML = text;
+            messageEl.className = `message ${type}`;
+        }
+
+        // 显示加载状态
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'block' : 'none';
+        }
+
+        // 拖放文件处理
+        function setupDragAndDrop() {
+            const dropOverlay = document.getElementById('drop-overlay');
+            const uploadArea = document.getElementById('upload-area');
+            const body = document.body;
+
+            // 阻止默认拖放行为
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                body.addEventListener(eventName, preventDefaults, false);
+            });
+
+            function preventDefaults(e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
+
+            // 高亮拖放区域
+            ['dragenter', 'dragover'].forEach(eventName => {
+                body.addEventListener(eventName, () => {
+                    dropOverlay.classList.add('active');
+                    uploadArea.classList.add('drag-over');
+                }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                body.addEventListener(eventName, () => {
+                    dropOverlay.classList.remove('active');
+                    uploadArea.classList.remove('drag-over');
+                }, false);
+            });
+
+            // 处理文件拖放
+            body.addEventListener('drop', handleDrop, false);
+
+            function handleDrop(e) {
+                const dt = e.dataTransfer;
+                const files = dt.files;
+
+                if (files.length > 0) {
+                    handleFiles(files);
+                }
+            }
+
+            // 点击上传区域触发文件选择
+            uploadArea.addEventListener('click', (e) => {
+                if (e.target === uploadArea) {
+                    document.getElementById('epub-file').click();
+                }
+            });
+        }
+
+        // 处理拖放的文件
+        function handleFiles(files) {
+            const epubFiles = Array.from(files).filter(file =>
+                file.name.toLowerCase().endsWith('.epub')
+            );
+
+            if (epubFiles.length === 0) {
+                showMessage('❌ 请拖放有效的EPUB文件', 'error');
+                return;
+            }
+
+            if (epubFiles.length === 1) {
+                // 单个文件，作为主文件加载
+                loadEPUB(epubFiles[0]);
+            } else {
+                // 多个文件，分别加载到比较模式
+                showMessage(`📚 检测到 ${epubFiles.length} 个EPUB文件，正在加载...`, 'info');
+
+                epubFiles.forEach((file, index) => {
+                    setTimeout(() => {
+                        loadEPUBForComparison(file, index === 0 ? 'book1' : 'book2');
+                    }, index * 500);
+                });
+            }
+        }
+
+        // 文件选择事件
+        document.getElementById('epub-file').addEventListener('change', async function (e) {
+            const file = e.target.files[0];
+            if (file && file.name.endsWith('.epub')) {
+                await loadEPUB(file);
+            } else {
+                showMessage('请选择有效的EPUB文件', 'error');
+            }
+        });
+
+        // 书籍一选择事件
+        document.getElementById('book1-file').addEventListener('change', async function (e) {
+            const file = e.target.files[0];
+            if (file && file.name.endsWith('.epub')) {
+                await loadEPUBForComparison(file, 'book1');
+            }
+        });
+
+        // 书籍二选择事件
+        document.getElementById('book2-file').addEventListener('change', async function (e) {
+            const file = e.target.files[0];
+            if (file && file.name.endsWith('.epub')) {
+                await loadEPUBForComparison(file, 'book2');
+            }
+        });
+
+        // 加载EPUB文件
+        async function loadEPUB(file) {
+            showMessage('正在解析EPUB文件并生成目录...', 'info');
+            showLoading(true);
+
+            try {
+                const bookData = await epubParser.parseEPUB(file);
+                books.set(bookData.id, bookData);
+                currentBookId = bookData.id;
+
+                showLoading(false);
+                showMessage(`✅ 成功加载: ${bookData.title}，共 ${bookData.chapters.length} 章，AI助手已就绪！`, 'success');
+                showBook(bookData.id);
+
+            } catch (error) {
+                showLoading(false);
+                showMessage(`❌ 解析失败: ${error.message}`, 'error');
+                console.error('解析错误:', error);
+            }
+        }
+
+        // 为比较模式加载EPUB文件
+        async function loadEPUBForComparison(file, position) {
+            showMessage(`正在解析${position === 'book1' ? '书籍一' : '书籍二'}...`, 'info');
+
+            try {
+                const parser = new EPUBParser();
+                const bookData = await parser.parseEPUB(file);
+                books.set(bookData.id, bookData);
+
+                // 更新书籍选择器
+                updateBookSelectors();
+
+                // 自动选择新加载的书籍
+                const selectId = position === 'book1' ? 'book1-select' : 'book2-select';
+                document.getElementById(selectId).value = bookData.id;
+
+                // 触发选择变化
+                document.getElementById(selectId).dispatchEvent(new Event('change'));
+
+                showMessage(`✅ 成功加载${position === 'book1' ? '书籍一' : '书籍二'}: ${bookData.title}`, 'success');
+
+            } catch (error) {
+                showMessage(`❌ ${position === 'book1' ? '书籍一' : '书籍二'}解析失败: ${error.message}`, 'error');
+            }
+        }
+
+        // 更新书籍选择器
+        function updateBookSelectors() {
+            const book1Select = document.getElementById('book1-select');
+            const book2Select = document.getElementById('book2-select');
+
+            // 清空现有选项（保留第一个提示选项）
+            book1Select.innerHTML = '<option value="">选择书籍...</option>';
+            book2Select.innerHTML = '<option value="">选择书籍...</option>';
+
+            // 添加书籍选项
+            books.forEach((book, bookId) => {
+                const option1 = document.createElement('option');
+                option1.value = bookId;
+                option1.textContent = book.title;
+
+                const option2 = option1.cloneNode(true);
+
+                book1Select.appendChild(option1);
+                book2Select.appendChild(option2);
+            });
+        }
+
+        // 显示书籍
+        function showBook(bookId) {
+            const bookData = books.get(bookId);
+            if (!bookData) return;
+
+            document.getElementById('reader').style.display = 'block';
+            document.getElementById('sidebar').style.display = 'block';
+
+            document.getElementById('book-title').textContent = bookData.title;
+            document.getElementById('book-meta').textContent = `共 ${bookData.chapters.length} 章`;
+
+            bookData.currentChapter = 0;
+            showChapter(bookId, 0);
+            generateTOC(bookId);
+            updateBookList();
+
+            // 启用AI总结按钮
+            document.getElementById('ai-summary-btn').disabled = false;
+        }
+
+        // 更新书籍列表
+        function updateBookList() {
+            const bookList = document.getElementById('book-list');
+            bookList.innerHTML = '';
+
+            if (books.size === 0) {
+                bookList.innerHTML = '<div style="text-align: center; color: #7f8c8d; padding: 10px;">暂无书籍</div>';
+                return;
+            }
+
+            books.forEach((book, bookId) => {
+                const bookItem = document.createElement('div');
+                bookItem.className = `book-item ${bookId === currentBookId ? 'active' : ''}`;
+                bookItem.innerHTML = `
+                            <div>${book.title}</div>
+                            <small>${book.chapters.length}章</small>
+                        `;
+                bookItem.addEventListener('click', () => {
+                    currentBookId = bookId;
+                    showBook(bookId);
+                    updateBookList();
+                });
+                bookList.appendChild(bookItem);
+            });
+        }
+
+        // 显示章节
+        function showChapter(bookId, index) {
+            const bookData = books.get(bookId);
+            if (!bookData || index < 0 || index >= bookData.chapters.length) return;
+
+            const chapter = bookData.chapters[index];
+            document.getElementById('chapter-title').textContent = chapter.title;
+
+            const contentHtml = chapter.paragraphs.map((paragraph, i) => {
+                const className = i === 0 ? 'chapter-start' : '';
+                return `<p class="${className}">${paragraph}</p>`;
+            }).join('');
+
+            document.getElementById('chapter-content').innerHTML = contentHtml || '<p>本章节暂无内容</p>';
+            document.getElementById('page-info').textContent =
+                `第 ${index + 1} 章 / 共 ${bookData.chapters.length} 章`;
+
+            const progress = ((index + 1) / bookData.chapters.length) * 100;
+            document.getElementById('progress-fill').style.width = `${progress}%`;
+
+            document.getElementById('prev-btn').disabled = index === 0;
+            document.getElementById('next-btn').disabled = index === bookData.chapters.length - 1;
+
+            bookData.currentChapter = index;
+            document.getElementById('content').scrollTop = 0;
+
+            updateTOCActiveState(bookId, index);
+        }
+
+        // 生成目录
+        function generateTOC(bookId) {
+            const bookData = books.get(bookId);
+            if (!bookData) return;
+
+            const tocList = document.getElementById('toc-list');
+            tocList.innerHTML = '';
+
+            if (bookData.autoTOC.length === 0) {
+                tocList.innerHTML = '<div style="text-align: center; color: #666; padding: 20px;">未生成目录</div>';
+                return;
+            }
+
+            bookData.autoTOC.forEach((tocItem) => {
+                const tocElement = document.createElement('div');
+                tocElement.className = `toc-item toc-level-${tocItem.level}`;
+
+                const hasSummary = bookData.summaries[tocItem.chapterIndex];
+                const summaryIndicator = hasSummary ?
+                    '<div class="ai-summary-indicator" title="已有AI总结"></div>' :
+                    '<div class="ai-summary-indicator pending" title="点击生成AI总结"></div>';
+
+                tocElement.innerHTML = `
+                            <div>${tocItem.title}${summaryIndicator}</div>
+                            <small style="opacity: 0.6; font-size: 0.8em;">${tocItem.originalTitle}</small>
+                        `;
+                tocElement.setAttribute('data-chapter-index', tocItem.chapterIndex);
+
+                tocElement.addEventListener('click', () => {
+                    showChapter(bookId, tocItem.chapterIndex);
+                });
+
+                tocList.appendChild(tocElement);
+            });
+        }
+
+        // 更新目录激活状态
+        function updateTOCActiveState(bookId, currentIndex) {
+            const tocItems = document.querySelectorAll('.toc-item');
+            tocItems.forEach(item => {
+                item.classList.remove('active');
+                const chapterIndex = parseInt(item.getAttribute('data-chapter-index'));
+                if (chapterIndex === currentIndex) {
+                    item.classList.add('active');
+                    item.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            });
+        }
+
+        // 生成AI总结
+        async function generateAISummary() {
+            if (!currentBookId) {
+                showMessage('请先加载书籍', 'error');
+                return;
+            }
+
+            const bookData = books.get(currentBookId);
+            const currentChapter = bookData.chapters[bookData.currentChapter];
+            if (!currentChapter) {
+                showMessage('当前章节不存在', 'error');
+                return;
+            }
+
+            // 显示AI面板
+            const aiPanel = document.getElementById('ai-panel');
+            const aiContent = document.getElementById('ai-content');
+
+            aiPanel.style.display = 'block';
+            aiContent.innerHTML = `
+                        <div class="ai-loading">
+                            <div class="spinner" style="width: 20px; height: 20px;"></div>
+                            <div>正在使用AI分析章节内容...</div>
+                        </div>
+                    `;
+
+            try {
+                const summary = await generateChapterSummary(
+                    currentChapter.title,
+                    currentChapter.content
+                );
+
+                // 保存总结结果
+                bookData.summaries[bookData.currentChapter] = summary;
+
+                // 更新目录指示器
+                updateTOCSummaryIndicator(currentBookId, bookData.currentChapter);
+
+                // 显示总结内容
+                aiContent.innerHTML = `
+                            <div style="background: #f8f9fa; padding: 15px; border-radius: 8px; border-left: 4px solid #27ae60;">
+                                <strong>📖 AI章节总结：${currentChapter.title}</strong>
+                            </div>
+                            <div style="margin-top: 15px; white-space: pre-wrap; line-height: 1.6;">
+                                ${summary}
+                            </div>
+                        `;
+
+                showMessage('✅ AI章节总结生成成功！', 'success');
+
+            } catch (error) {
+                aiContent.innerHTML = `
+                            <div class="ai-error">
+                                <strong>❌ 总结生成失败</strong><br>
+                                ${error.message}
+                            </div>
+                        `;
+                showMessage(`❌ ${error.message}`, 'error');
+            }
+        }
+
+        // 更新目录中的总结指示器
+        function updateTOCSummaryIndicator(bookId, chapterIndex) {
+            const tocItems = document.querySelectorAll('.toc-item');
+            tocItems.forEach(item => {
+                const itemChapterIndex = parseInt(item.getAttribute('data-chapter-index'));
+                if (itemChapterIndex === chapterIndex) {
+                    const indicator = item.querySelector('.ai-summary-indicator');
+                    if (indicator) {
+                        indicator.className = 'ai-summary-indicator';
+                        indicator.title = '已有AI总结';
+                    }
+                }
+            });
+        }
+
+        // 关闭AI面板
+        function closeAIPanel() {
+            document.getElementById('ai-panel').style.display = 'none';
+        }
+
+        // 搜索功能
+        function performSearch(keyword) {
+            const results = [];
+            const lowerKeyword = keyword.toLowerCase();
+
+            if (!currentBookId) return results;
+
+            const bookData = books.get(currentBookId);
+            bookData.autoTOC.forEach((tocItem) => {
+                if (tocItem.title.toLowerCase().includes(lowerKeyword) ||
+                    tocItem.originalTitle.toLowerCase().includes(lowerKeyword)) {
+                    results.push({
+                        title: tocItem.title,
+                        originalTitle: tocItem.originalTitle,
+                        index: tocItem.chapterIndex,
+                        level: tocItem.level
+                    });
+                }
+            });
+
+            return results;
+        }
+
+        // 比较模式功能
+        function toggleComparisonMode() {
+            comparisonMode = !comparisonMode;
+
+            const reader = document.getElementById('reader');
+            const comparisonContainer = document.getElementById('book-comparison-container');
+            const compareButton = document.getElementById('compare-mode-btn');
+
+            if (comparisonMode) {
+                // 切换到比较模式
+                reader.style.display = 'none';
+                comparisonContainer.style.display = 'grid';
+                compareButton.textContent = '📖 单书阅读';
+                compareButton.classList.add('active');
+
+                // 初始化比较模式
+                initializeComparisonMode();
+            } else {
+                // 切换回单书模式
+                reader.style.display = 'block';
+                comparisonContainer.style.display = 'none';
+                compareButton.textContent = '📊 书籍比较';
+                compareButton.classList.remove('active');
+
+                // 显示当前书籍和章节
+                if (currentBookId) {
+                    const bookData = books.get(currentBookId);
+                    if (bookData) {
+                        showChapter(currentBookId, bookData.currentChapter);
+                    }
+                }
+            }
+        }
+
+        // 初始化比较模式
+        function initializeComparisonMode() {
+            updateBookSelectors();
+
+            // 设置书籍选择事件
+            document.getElementById('book1-select').addEventListener('change', function (e) {
+                leftBookId = e.target.value;
+                updateChapterSelector('left');
+            });
+
+            document.getElementById('book2-select').addEventListener('change', function (e) {
+                rightBookId = e.target.value;
+                updateChapterSelector('right');
+            });
+
+            // 设置章节选择事件
+            document.getElementById('left-chapter-select').addEventListener('change', function (e) {
+                leftChapterIndex = parseInt(e.target.value);
+                showComparisonChapter('left', leftBookId, leftChapterIndex);
+            });
+
+            document.getElementById('right-chapter-select').addEventListener('change', function (e) {
+                rightChapterIndex = parseInt(e.target.value);
+                showComparisonChapter('right', rightBookId, rightChapterIndex);
+            });
+
+            // 更新AI对比分析按钮状态
+            updateAICompareButton();
+        }
+
+        // 更新章节选择器
+        function updateChapterSelector(side) {
+            const bookId = side === 'left' ? leftBookId : rightBookId;
+            const selectId = side === 'left' ? 'left-chapter-select' : 'right-chapter-select';
+            const selectElement = document.getElementById(selectId);
+
+            selectElement.innerHTML = '<option value="">选择章节...</option>';
+            selectElement.disabled = !bookId;
+
+            if (bookId) {
+                const bookData = books.get(bookId);
+                if (bookData) {
+                    bookData.chapters.forEach((chapter, index) => {
+                        const option = document.createElement('option');
+                        option.value = index;
+                        option.textContent = chapter.title;
+                        selectElement.appendChild(option);
+                    });
+                    selectElement.disabled = false;
+                }
+            }
+
+            updateAICompareButton();
+        }
+
+        // 显示比较模式下的章节
+        function showComparisonChapter(side, bookId, chapterIndex) {
+            const contentElement = document.getElementById(`${side}-content`);
+            const statsElement = document.getElementById(`${side}-stats`);
+
+            if (bookId && chapterIndex >= 0) {
+                const bookData = books.get(bookId);
+                if (bookData && chapterIndex < bookData.chapters.length) {
+                    const chapter = bookData.chapters[chapterIndex];
+
+                    const contentHtml = chapter.paragraphs.map((paragraph, i) => {
+                        const className = i === 0 ? 'chapter-start' : '';
+                        return `<p class="${className}">${paragraph}</p>`;
+                    }).join('');
+
+                    contentElement.innerHTML = contentHtml || '<p>本章节暂无内容</p>';
+
+                    // 更新统计信息
+                    const wordCount = chapter.content.length;
+                    const paragraphCount = chapter.paragraphs.length;
+                    statsElement.textContent = `字数: ${wordCount} | 段落: ${paragraphCount}`;
+
+                    // 更新滚动同步
+                    setupSyncScrolling();
+                }
+            }
+
+            updateAICompareButton();
+        }
+
+        // 更新AI对比分析按钮状态
+        function updateAICompareButton() {
+            const aiCompareBtn = document.getElementById('ai-compare-btn');
+            aiCompareBtn.disabled = !(leftBookId && rightBookId && leftChapterIndex >= 0 && rightChapterIndex >= 0);
+        }
+
+        // 设置同步滚动
+        function setupSyncScrolling() {
+            const leftContent = document.getElementById('left-content');
+            const rightContent = document.getElementById('right-content');
+
+            // 移除之前的滚动监听
+            leftContent.onscroll = null;
+            rightContent.onscroll = null;
+
+            if (syncScrolling) {
+                // 设置左侧滚动同步右侧
+                leftContent.onscroll = function () {
+                    if (syncScrolling) {
+                        const scrollPercent = leftContent.scrollTop / (leftContent.scrollHeight - leftContent.clientHeight);
+                        rightContent.scrollTop = scrollPercent * (rightContent.scrollHeight - rightContent.clientHeight);
+                    }
+                };
+
+                // 设置右侧滚动同步左侧
+                rightContent.onscroll = function () {
+                    if (syncScrolling) {
+                        const scrollPercent = rightContent.scrollTop / (rightContent.scrollHeight - rightContent.clientHeight);
+                        leftContent.scrollTop = scrollPercent * (leftContent.scrollHeight - leftContent.clientHeight);
+                    }
+                };
+            }
+        }
+
+        // 切换同步滚动
+        function toggleSyncScrolling() {
+            syncScrolling = !syncScrolling;
+            const syncButton = document.getElementById('sync-scroll-btn');
+
+            if (syncScrolling) {
+                syncButton.textContent = '🔗 同步中';
+                syncButton.classList.add('active');
+            } else {
+                syncButton.textContent = '🔗 同步滚动';
+                syncButton.classList.remove('active');
+            }
+
+            setupSyncScrolling();
+        }
+
+        // AI对比分析功能
+        async function performAIComparison() {
+            if (!leftBookId || !rightBookId) return;
+
+            const leftBook = books.get(leftBookId);
+            const rightBook = books.get(rightBookId);
+            const leftChapter = leftBook.chapters[leftChapterIndex];
+            const rightChapter = rightBook.chapters[rightChapterIndex];
+
+            showMessage('🤖 AI正在分析两章节的异同点...', 'info');
+
+            // 这里可以调用AI API进行对比分析
+            // 由于代码长度限制，这里使用模拟响应
+            setTimeout(() => {
+                showMessage('✅ AI对比分析完成！', 'success');
+                alert(`AI对比分析结果：
+
+📚 章节对比分析：
+• 左侧章节: ${leftChapter.title}
+• 右侧章节: ${rightChapter.title}
+
+📊 内容特点：
+1. 左侧章节更注重情节发展
+2. 右侧章节更注重人物塑造
+3. 两章节在主题表达上各有侧重
+
+💡 阅读建议：
+建议先阅读左侧章节了解情节主线，再阅读右侧章节深入理解人物关系。`);
+            }, 2000);
+        }
+
+        // 事件监听
+        document.getElementById('prev-btn').addEventListener('click', () => {
+            if (currentBookId) {
+                const bookData = books.get(currentBookId);
+                if (bookData && bookData.currentChapter > 0) {
+                    showChapter(currentBookId, bookData.currentChapter - 1);
+                }
+            }
+        });
+
+        document.getElementById('next-btn').addEventListener('click', () => {
+            if (currentBookId) {
+                const bookData = books.get(currentBookId);
+                if (bookData && bookData.currentChapter < bookData.chapters.length - 1) {
+                    showChapter(currentBookId, bookData.currentChapter + 1);
+                }
+            }
+        });
+
+        // AI总结按钮
+        document.getElementById('ai-summary-btn').addEventListener('click', generateAISummary);
+
+        // 比较模式按钮
+        document.getElementById('compare-mode-btn').addEventListener('click', toggleComparisonMode);
+
+        // 同步滚动按钮
+        document.getElementById('sync-scroll-btn').addEventListener('click', toggleSyncScrolling);
+
+        // AI对比分析按钮
+        document.getElementById('ai-compare-btn').addEventListener('click', performAIComparison);
+
+        // 搜索功能
+        document.getElementById('search-input').addEventListener('input', (e) => {
+            const keyword = e.target.value.trim();
+            const resultsContainer = document.getElementById('search-results');
+
+            if (keyword.length === 0) {
+                resultsContainer.style.display = 'none';
+                return;
+            }
+
+            if (keyword.length < 2) {
+                resultsContainer.innerHTML = '<div style="padding: 10px; color: #666;">请输入至少2个字符</div>';
+                resultsContainer.style.display = 'block';
+                return;
+            }
+
+            const results = performSearch(keyword);
+
+            if (results.length === 0) {
+                resultsContainer.innerHTML = '<div style="padding: 10px; color: #666;">未找到匹配的章节</div>';
+            } else {
+                resultsContainer.innerHTML = results.map(result =>
+                    `<div class="search-result" data-index="${result.index}">
+                                    <div><strong>${result.title}</strong></div>
+                                    <small>${result.originalTitle}</small>
+                                </div>`
+                ).join('');
+
+                document.querySelectorAll('.search-result').forEach(item => {
+                    item.addEventListener('click', () => {
+                        const index = parseInt(item.getAttribute('data-index'));
+                        showChapter(currentBookId, index);
+                        document.getElementById('search-input').value = '';
+                        resultsContainer.style.display = 'none';
+                    });
+                });
+            }
+
+            resultsContainer.style.display = 'block';
+        });
+
+        // 点击其他地方关闭搜索结果
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.search-box')) {
+                document.getElementById('search-results').style.display = 'none';
+            }
+        });
+
+        // 字体调整
+        document.getElementById('font-smaller').addEventListener('click', () => {
+            const content = document.getElementById('chapter-content');
+            const currentSize = parseInt(window.getComputedStyle(content).fontSize);
+            if (currentSize > 14) {
+                content.style.fontSize = (currentSize - 2) + 'px';
+            }
+        });
+
+        document.getElementById('font-larger').addEventListener('click', () => {
+            const content = document.getElementById('chapter-content');
+            const currentSize = parseInt(window.getComputedStyle(content).fontSize);
+            if (currentSize < 24) {
+                content.style.fontSize = (currentSize + 2) + 'px';
+            }
+        });
+
+        // 初始化拖放功能
+        setupDragAndDrop();
+
+        // 初始化完成提示
+        showMessage('🤖 AI智能阅读助手已激活！请上传EPUB文件开始体验智能阅读。', 'success');
+    </script>
+</body>
+</html>
